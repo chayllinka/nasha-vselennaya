@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Наша Вселенная</title>
+<meta name="description" content="Персональная 3D-карта воспоминаний, созвездий и космоса прямо в браузере" />
+<meta property="og:title" content="Наша Вселенная — Личный 3D-космос" />
+<meta property="og:description" content="Зажигай звёзды-воспоминания, собирай созвездия, слушай генеративный космический эмбиент и отправляй капсулы времени." />
+<meta property="og:type" content="website" />
+<meta name="theme-color" content="#050511" />
+<link rel="manifest" href="./manifest.json" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3CradialGradient id='g' cx='50%25' cy='50%25' r='50%25'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='40%25' stop-color='%2300f0ff'/%3E%3Cstop offset='80%25' stop-color='%23ff2a85' stop-opacity='0.6'/%3E%3Cstop offset='100%25' stop-color='%23050511' stop-opacity='0'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23050511'/%3E%3Ccircle cx='32' cy='32' r='26' fill='url(%23g)'/%3E%3C/svg%3E" />
+<script src="./vendor/three.min.js"></script>
+<link rel="stylesheet" href="./styles/main.css" />
+<link rel="stylesheet" href="./styles/polish.css" />
+</head>
+<body>
+<div id="ui-pulsar" style="position: fixed; top: 16px; left: 16px; z-index: 100; width: 40px; height: 40px; pointer-events: none;"></div>
+
+<!-- ВСТУПЛЕНИЕ -->
+<div id="intro-overlay">
+  <div class="intro-core"></div>
+  <div class="intro-title">Наша Вселенная</div>
+  <div class="intro-subtitle">Карта воспоминаний и космоса</div>
+  <div class="intro-skip-hint">Нажмите, чтобы войти</div>
+</div>
+
+<!-- РЕДАКТИРОВАНИЕ ЛОКАЛЬНОГО ПРОФИЛЯ (имя и аватар без пароля) -->
+<div id="auth-modal">
+  <div class="auth-box">
+    <h2 class="panel-title" style="margin-bottom:16px; text-align:center;">Профиль пилота</h2>
+    <p style="font-size:0.8rem; color:var(--text-muted); text-align:center; margin-bottom:16px;">📱 Все данные хранятся локально на вашем устройстве</p>
+    <form id="auth-form">
+      <div class="form-group">
+        <label for="auth-nick">Имя (никнейм)</label>
+        <input type="text" id="auth-nick" class="form-control" placeholder="Пилот" maxlength="40" required />
+      </div>
+      <div class="form-group">
+        <label>Аватар</label>
+        <div class="avatar-grid" id="auth-avatar-grid">
+          <div class="avatar-option selected" data-val="🧑‍🚀">🧑‍🚀</div>
+          <div class="avatar-option" data-val="👽">👽</div>
+          <div class="avatar-option" data-val="🦊">🦊</div>
+          <div class="avatar-option" data-val="upload" id="auth-avatar-upload" title="Загрузить своё фото">📁</div>
+        </div>
+        <input type="file" id="auth-avatar-file" accept="image/*" style="display:none;" />
+      </div>
+      <div style="display:flex; gap:10px; margin-top:12px;">
+        <button type="submit" class="btn-primary" style="flex:1;">Сохранить</button>
+        <button type="button" class="btn-secondary" id="auth-cancel-btn">Закрыть</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<button id="btn-first-person" style="display:none; position:fixed; bottom:max(80px, env(safe-area-inset-bottom) + 65px); right:16px; z-index:40; background:var(--bg-panel); border:1px solid var(--border-glow); color:var(--text-main); padding:8px 16px; border-radius:999px; font-size:0.85rem; backdrop-filter:blur(10px); cursor:pointer;">👁 1 лицо</button>
+<div id="joystick-zone" style="position: fixed; left: 20px; bottom: max(20px, env(safe-area-inset-bottom) + 20px); width: 120px; height: 120px; border-radius: 50%; background: rgba(0, 240, 255, 0.05); border: 1px solid rgba(0, 240, 255, 0.2); z-index: 9999; display: none; touch-action: none;">
+  <div id="joystick-stick" style="position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: rgba(0, 240, 255, 0.3); box-shadow: 0 0 10px rgba(0, 240, 255, 0.5); pointer-events: none;"></div>
+</div>
+
+<button id="btn-home" title="Вернуть камеру в центр в максимально отдалённом виде">Домой</button>
+
+<!-- Баннеры -->
+<div id="pick-banner">
+  <span>Наведите проекцию (сферу с кольцом) на нужное место и коснитесь карты, чтобы разместить звезду</span>
+  <button class="close-btn" id="cancel-pick-btn">Отмена</button>
+</div>
+<div id="constellation-banner">
+  <div>
+    <div id="constellation-banner-title">Расстановка созвездия</div>
+    <div id="constellation-banner-sub">Наведите сферу с кольцом и коснитесь карты, чтобы поставить звезду (минимум 2)</div>
+  </div>
+  <div class="const-btn-row">
+    <button class="btn-primary" id="btn-finish-constellation">Завершить создание</button>
+    <button class="btn-secondary" id="btn-cancel-constellation">Отмена</button>
+  </div>
+</div>
+
+<!-- Модальное окно выбора созвездия -->
+<div id="constellation-choice-modal" class="globe-modal-backdrop">
+  <div class="news-card-modal" style="max-width: 380px; text-align: center; margin: 0 auto;">
+    <div class="panel-title" style="margin-bottom: 16px; text-align: center;">Создать созвездие</div>
+    <input type="text" id="constellation-name-input" class="form-control" style="margin-bottom: 14px; width: 100%;" placeholder="Название созвездия (по желанию)" />
+    <button class="btn-primary" style="margin-bottom: 16px; width: 100%;" onclick="startConstellationCreation('custom')">Произвольное созвездие</button>
+    <div style="margin-bottom: 24px;">
+      <select id="template-select" class="form-control" style="margin-bottom: 10px; width: 100%;">
+        <option value="ursa_major">Большая Медведица</option>
+        <option value="ursa_minor">Малая Медведица</option>
+        <option value="cassiopeia">Кассиопея</option>
+        <option value="orion">Орион</option>
+        <option value="cygnus">Лебедь</option>
+      </select>
+      <button class="btn-primary" style="width: 100%;" onclick="startConstellationCreation('template')">Шаблонное созвездие</button>
+    </div>
+    <button class="btn-secondary" style="width: 100%" onclick="document.getElementById('constellation-choice-modal').classList.remove('open')">Отмена</button>
+  </div>
+</div>
+
+<!-- Автор и профиль -->
+<div id="user-badge" title="Открыть меню профиля">
+  <div class="badge-avatar-wrap" id="badge-avatar">🧑‍🚀</div>
+  <span id="current-username">Пилот</span>
+</div>
+<div id="profile-dropdown">
+  <div class="profile-item" style="cursor:default; font-size:0.78rem; color:var(--neon-cyan); border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:8px; margin-bottom:4px;">📱 Локально на устройстве</div>
+  <div class="profile-item" style="cursor:default; display:flex; flex-direction:column; gap:6px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:10px; margin-bottom:4px;">
+    <span style="font-size:0.74rem; color:var(--text-muted);">Качество графики</span>
+    <select id="graphics-quality-select" class="form-control" style="padding:5px 8px; font-size:0.82rem; height:auto;">
+      <option value="high">Высокое</option>
+      <option value="medium">Среднее</option>
+      <option value="low">Низкое</option>
+    </select>
+  </div>
+  <div class="profile-item" id="btn-edit-profile">✏️ Имя и аватар</div>
+  <div class="profile-item" id="btn-export-backup">💾 Экспорт бэкапа</div>
+  <div class="profile-item" id="btn-import-backup">📥 Импорт бэкапа</div>
+  <div class="profile-item" id="btn-clean-orphans">🧹 Очистить сирот</div>
+</div>
+<input type="file" id="hidden-backup-import" accept="application/json,.json" style="display:none;" />
+
+<!-- КАРТА: 3D-КОНТЕЙНЕР + 2D FALLBACK CANVAS -->
+<div id="three-container"></div>
+<canvas id="space-canvas"></canvas>
+
+<!-- НАВИГАЦИЯ -->
+<nav id="bottom-nav">
+  <button class="nav-btn active" data-target="map">Космос</button>
+  <button class="nav-btn" data-target="panel-archive">Архив</button>
+  <button class="nav-btn" data-target="panel-library">Библиотека</button>
+  <button class="nav-btn nav-btn-mail" data-target="panel-mail">
+    <span>Почта</span>
+    <span id="mail-unread-badge" class="mail-unread-badge"></span>
+  </button>
+  <button class="nav-btn" data-target="panel-quiet">Тихий уголок</button>
+  <button class="nav-btn" data-target="panel-lab">Лаборатория</button>
+</nav>
+
+<!-- ПАНЕЛЬ СОЗДАНИЯ / ЗАЖИГАНИЯ ЗВЕЗДЫ -->
+<section id="panel-create" class="screen-panel">
+  <div class="panel-container">
+    <div class="panel-header">
+      <div class="panel-title" id="panel-create-title">Создать звезду</div>
+      <button class="close-btn" data-close>Закрыть</button>
+    </div>
+    <div id="step-select-files">
+      <div class="form-group">
+        <label>Выберите одну или несколько фотографий (одиночная / пакетная загрузка)</label>
+        <input type="file" id="star-photos-input" class="form-control" accept="image/*" multiple />
+      </div>
+      <div class="empty-hint">После выбора откроется форма заполнения.</div>
+    </div>
+    <form id="form-star-step" style="display: none;">
+      <div class="queue-header-bar" id="queue-header-wrap">
+        <span class="queue-step-badge" id="queue-step-counter">Фото 1 из 1</span>
+        <button type="button" class="close-btn" id="reset-queue-btn">Сбросить выбор</button>
+      </div>
+      <div class="queue-preview-wrap">
+        <img id="queue-preview-img" src="" alt="Предпросмотр выбранного фото" />
+      </div>
+      <div class="form-group">
+        <label>Название (D-066)</label>
+        <input type="text" id="star-title" class="form-control" placeholder="Название звезды" required />
+      </div>
+      <div class="form-group">
+        <label>Дата воспоминания</label>
+        <input type="date" id="star-date" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label>Текст воспоминания (D-011, D-027)</label>
+        <textarea id="star-text" class="form-control" placeholder="Текст воспоминания" required></textarea>
+      </div>
+      <div class="form-group" id="placement-group-wrap">
+        <label>Размещение звезды на карте (D-029)</label>
+        <div class="placement-switch">
+          <div class="placement-option active" data-mode="auto" id="opt-place-auto">Автоматическое</div>
+          <div class="placement-option" data-mode="manual" id="opt-place-manual">Ручное (клик)</div>
+        </div>
+        <div class="manual-coords-box" id="manual-coords-box">
+          <span id="manual-coords-label">Точка не выбрана</span>
+          <button type="button" class="btn-secondary" id="pick-on-map-btn">Выбрать на карте</button>
+        </div>
+      </div>
+      <button type="submit" class="btn-primary" id="queue-submit-btn">Зажечь звезду</button>
+    </form>
+  </div>
+</section>
+
+<!-- ПАНЕЛЬ СОЗДАНИЯ ПОРТАЛА -->
+<section id="panel-create-portal" class="screen-panel">
+  <div class="panel-container">
+    <div class="panel-header">
+      <div class="panel-title">Создать Портал</div>
+      <button class="close-btn" data-close>Закрыть</button>
+    </div>
+    <form id="form-portal">
+      <div class="form-group">
+        <label>Дата открытия</label>
+        <input type="date" id="portal-date" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label>Время открытия</label>
+        <input type="time" id="portal-time" class="form-control" required />
+      </div>
+      <div class="form-group">
+        <label>Часовой пояс</label>
+        <select id="portal-timezone" class="form-control" required>
+          <option value="Europe/Moscow">Europe/Moscow</option>
+          <option value="Europe/London">Europe/London</option>
+          <option value="Europe/Berlin">Europe/Berlin</option>
+          <option value="Europe/Paris">Europe/Paris</option>
+          <option value="Asia/Tokyo">Asia/Tokyo</option>
+          <option value="America/New_York">America/New_York</option>
+          <option value="America/Los_Angeles">America/Los_Angeles</option>
+          <option value="UTC">UTC</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Фотографии (до 6 шт.)</label>
+        <div id="portal-photos-grid" style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;"></div>
+        <input type="file" id="portal-photo-input" accept="image/*" style="display: none;" />
+      </div>
+      <div class="form-group">
+        <label>Текст послания</label>
+        <textarea id="portal-text" class="form-control" placeholder="Текст капсулы времени..." required></textarea>
+      </div>
+      <div class="form-group portal-ics-row">
+        <label class="portal-ics-label" for="portal-download-ics">
+          <input type="checkbox" id="portal-download-ics" checked />
+          <span>📅 Скачать напоминание в календарь (.ics)</span>
+        </label>
+      </div>
+      <div style="display: flex; gap: 10px;">
+        <button type="submit" class="btn-primary" style="flex:1;">Создать Портал</button>
+        <button type="button" class="btn-secondary" onclick="closeAllPanels()" style="flex:1;">Отмена</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- МОДАЛКА ПИСЬМА ИЗ ПОРТАЛА -->
+<div id="portal-letter-modal" class="globe-modal-backdrop">
+  <div class="news-card-modal" style="max-width: 600px;">
+    <div class="news-card-top">
+      <span class="news-card-badge">Письмо из Портала</span>
+      <button class="close-btn" id="close-portal-letter">Закрыть</button>
+    </div>
+    <div id="portal-letter-photos" style="display:flex; gap:10px; overflow-x:auto; padding-bottom:10px; margin-bottom: 10px;"></div>
+    <div class="news-card-text" id="portal-letter-text" style="white-space: pre-wrap; margin-bottom: 20px;"></div>
+    <div class="portal-letter-actions">
+      <button type="button" class="btn-primary" id="btn-portal-to-star">⭐ Превратить в звезду</button>
+      <button type="button" class="btn-secondary" id="btn-portal-snooze">⏳ Отложить (+7 дней)</button>
+      <button type="button" class="btn-secondary" id="btn-portal-archive">📦 В архив</button>
+    </div>
+  </div>
+</div>
+
+<!-- МОДАЛКА КАРТОЧКИ ТУМАННОСТИ -->
+<div id="nebula-card-modal" class="globe-modal-backdrop">
+  <div class="news-card-modal" style="max-width: 520px;">
+    <div class="news-card-top">
+      <div class="panel-title" id="nebula-card-title" style="font-size: 1.05rem;">Туманность</div>
+      <button class="close-btn" id="close-nebula-card-top">Закрыть</button>
+    </div>
+    <div id="nebula-card-tag-wrap" style="display:none;">
+      <span class="lib-type-badge note" id="nebula-card-tag" style="text-transform:none; font-size:0.78rem; padding:4px 10px;"></span>
+    </div>
+    <div id="nebula-card-stars" class="saved-list-container" style="max-height: 45vh;"></div>
+    <button type="button" class="btn-primary" id="open-nebula-constructor-btn" style="width: 100%; display: none; margin-bottom: 10px;">Редактировать звёзды</button>
+    <button type="button" class="btn-primary" id="unbind-nebula-stars-btn" style="width: 100%; display: none; margin-bottom: 10px; background: rgba(255, 42, 133, 0.2); border: 1px solid var(--neon-pink);">Отвязать все звёзды</button>
+    <button type="button" class="btn-secondary" id="close-nebula-card-btn" style="width: 100%;">Закрыть</button>
+  </div>
+</div>
+
+<!-- МОДАЛКА ЖЕЛАНИЯ КОМЕТЫ (O-22) -->
+<div id="comet-wish-modal" class="globe-modal-backdrop">
+  <div class="news-card-modal" style="max-width: 520px; border: 1px solid #00f0ff; box-shadow: 0 0 28px rgba(0, 240, 255, 0.35), 0 0 55px rgba(255, 42, 133, 0.22); background: rgba(11, 8, 30, 0.94);">
+    <div class="news-card-top" style="border-bottom: 1px solid rgba(0, 240, 255, 0.25); padding-bottom: 10px;">
+      <span class="news-card-badge" style="color: #00f0ff; border-color: rgba(0, 240, 255, 0.5); background: rgba(0, 240, 255, 0.1);">☄️ Желание кометы</span>
+      <button class="close-btn" id="close-comet-wish">Закрыть</button>
+    </div>
+    <form id="comet-wish-form" style="display: flex; flex-direction: column; gap: 10px;">
+      <div class="form-group" style="margin-bottom: 0;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <label style="margin-bottom: 0; color: #00f0ff;">Загадайте желание (1 в сутки, сброс в 03:00 МСК)</label>
+          <span id="comet-wish-char-count" style="font-size: 0.78rem; color: #ff2a85; font-weight: 600;">0 / 140</span>
+        </div>
+        <textarea id="comet-wish-input" class="form-control" maxlength="140" rows="3" placeholder="Ваше желание (до 140 символов)..." style="min-height: 74px; border-color: rgba(0, 240, 255, 0.45);" required></textarea>
+      </div>
+      <div id="comet-wish-status" style="display: none; font-size: 0.82rem; color: #ff2a85; padding: 6px 10px; border-radius: 8px; background: rgba(255, 42, 133, 0.12); border: 1px solid rgba(255, 42, 133, 0.4);"></div>
+      <button type="submit" class="btn-primary" id="comet-wish-submit" style="width: 100%; background: linear-gradient(135deg, #00f0ff 0%, #ff2a85 100%); color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.5);">Отправить желание</button>
+    </form>
+    <div style="border-top: 1px solid rgba(255, 42, 133, 0.3); padding-top: 12px; margin-top: 4px;">
+      <div style="font-size: 0.85rem; font-weight: 600; color: #ff2a85; margin-bottom: 8px; letter-spacing: 0.04em;">Желания на комете (сгорают вместе с ней):</div>
+      <div id="comet-wishes-list" class="saved-list-container" style="max-height: 36vh;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- АРХИВ -->
+<section id="panel-archive" class="screen-panel">
+  <div class="panel-container">
+    <div class="panel-header">
+      <div class="panel-title">Архив звёзд</div>
+      <button class="close-btn" data-close>Закрыть</button>
+    </div>
+    <div id="archive-list" class="archive-grid"></div>
+  </div>
+</section>
+
+<!-- ОТДЕЛЬНАЯ ГЛАВА ВОСПОМИНАНИЯ (S-02) -->
+<section id="chapter-modal">
+  <div class="chapter-box">
+    <div class="panel-header">
+      <div class="panel-title">Глава воспоминания</div>
+      <button class="btn-secondary" id="btn-clear-const-star" style="display:none; margin-left:auto; margin-right:10px;">Сделать тусклой</button>
+      <button class="close-btn" id="close-chapter">Назад</button>
+    </div>
+    <div id="chapter-title" class="chapter-title"></div>
+    <div id="chapter-date" class="chapter-date"></div>
+    <div id="chapter-author" class="chapter-author"></div>
+    <img id="chapter-img" class="chapter-image" src="" alt="Фото воспоминания" />
+    <div id="chapter-text" class="chapter-story"></div>
+    <div id="chapter-comments-section" style="margin-top: 24px; border-top: 1px solid var(--border-glow); padding-top: 20px;">
+      <div class="panel-title" style="font-size: 1.1rem; margin-bottom: 16px;">Комментарии</div>
+      <div id="comments-list" class="notes-list" style="margin-bottom: 20px; gap: 10px;"></div>
+      <form id="comment-form" style="display: flex; gap: 10px;">
+        <input type="text" id="comment-input" class="form-control" placeholder="Написать комментарий..." required />
+        <button type="submit" id="comment-submit" class="btn-primary">Отправить</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ТИХИЙ УГОЛОК -->
+<section id="panel-quiet" class="screen-panel">
+  <div class="panel-container">
+    <div class="panel-header">
+      <div class="panel-title">Тихий уголок</div>
+      <button class="close-btn" data-close>Закрыть</button>
+    </div>
+    <form id="form-quiet">
+      <input type="hidden" id="quiet-edit-id" value="" />
+      <div class="form-group">
+        <label>Текстовая запись</label>
+        <textarea id="quiet-text" class="form-control" placeholder="Текст записи" required></textarea>
+      </div>
+      <button type="submit" class="btn-primary" id="quiet-submit-btn">Сохранить запись</button>
+    </form>
+    <div id="quiet-list" class="notes-list"></div>
+    <div id="hawking-echoes-strip" class="hawking-echoes-strip" style="display:none;"></div>
+  </div>
+</section>
+
+<!-- КОНСТРУКТОР ТУМАННОСТИ -->
+<div id="panel-nebula-constructor">
+  <div class="nebula-constructor-header">
+    <div class="nebula-constructor-title" id="nebula-constructor-title">Редактор туманности</div>
+    <button class="btn-secondary" id="close-nebula-constructor-btn">Закрыть</button>
+  </div>
+  <canvas id="nebula-constructor-canvas"></canvas>
+</div>
+
+<!-- ГЛОБУС (НОВОСТИ) -->
+<div id="globe-news-modal" class="globe-modal-backdrop">
+  <div class="news-card-modal">
+    <div class="news-card-top">
+      <span class="news-card-badge" id="news-step-indicator">Сводка Вселенной · 1 / 3</span>
+      <button class="close-btn" id="close-globe-news">Закрыть</button>
+    </div>
+    <div class="news-card-body">
+      <div class="news-card-photo-wrap"><img id="news-card-img" src="" alt="Сводка Вселенной" loading="lazy" decoding="async" /></div>
+      <div class="news-card-content">
+        <div>
+          <div class="news-card-date" id="news-card-date"></div>
+          <div class="news-card-title" id="news-card-title"></div>
+          <div class="news-card-text" id="news-card-text" style="white-space: pre-line;"></div>
+        </div>
+        <div id="news-card-extra-actions" style="margin-top: 12px; display: none;">
+          <button type="button" class="btn-primary" id="news-fly-star-btn">🧭 Прилететь к ней</button>
+        </div>
+      </div>
+    </div>
+    <div class="news-card-footer">
+      <div class="news-nav-group">
+        <button type="button" class="btn-secondary" id="news-prev-btn">← Пред.</button>
+        <button type="button" class="btn-secondary" id="news-next-btn">След. →</button>
+      </div>
+      <div class="news-actions-group">
+        <span class="saved-counter-pill" id="open-saved-registry-btn" title="Открыть реестр">
+          Сохранено: <strong id="saved-news-count">0</strong>/15
+        </span>
+        <button type="button" class="btn-primary" id="save-news-btn">Сохранить</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="globe-saved-modal" class="globe-modal-backdrop">
+  <div class="news-card-modal">
+    <div class="news-card-top">
+      <span class="news-card-badge">Реестр сохранённых новостей (<span id="saved-modal-count">0</span>/15)</span>
+      <button class="close-btn" id="close-saved-registry">Назад к новости</button>
+    </div>
+    <div id="saved-news-list" class="saved-list-container"></div>
+  </div>
+</div>
+
+<!-- ПОЧТА -->
+<section id="panel-mail" class="screen-panel">
+  <div class="panel-container">
+    <div class="panel-header">
+      <div class="panel-title">Почта</div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
+        <span class="saved-counter-pill" id="mail-unread-counter" style="cursor:default;">Непрочитанных: 0</span>
+        <span class="saved-counter-pill" id="mail-saved-counter" style="cursor:default;">Сохранено: 0 / 15</span>
+        <button type="button" class="btn-secondary" id="btn-mail-clear">Очистить</button>
+        <button class="close-btn" data-close>Закрыть</button>
+      </div>
+    </div>
+    <div class="lib-view-tabs" id="mail-filter-tabs" style="margin-bottom: 14px;">
+      <button type="button" class="lib-tab-btn active" data-filter="all">Все</button>
+      <button type="button" class="lib-tab-btn" data-filter="unread">Непрочитанные</button>
+      <button type="button" class="lib-tab-btn" data-filter="saved">Сохранённые</button>
+    </div>
+    <div id="mail-list" class="mail-list"></div>
+  </div>
+</section>
+
+<!-- БИБЛИОТЕКА -->
+<section id="panel-library" class="screen-panel">
+  <div class="panel-container">
+    <div class="panel-header">
+      <div class="panel-title">Библиотека</div>
+      <button class="close-btn" data-close>Закрыть</button>
+    </div>
+    <div class="lib-counters-bar">
+      <div class="lib-counter-chip">Звёзд: <strong id="lib-count-stars">0</strong></div>
+      <div class="lib-counter-chip">Заметок: <strong id="lib-count-notes">0</strong></div>
+      <div class="lib-counter-chip">Всего объектов: <strong id="lib-count-total">0</strong></div>
+    </div>
+    <div class="lib-controls-row">
+      <input type="search" id="lib-search-input" class="form-control" placeholder="Поиск по тексту звёзд и заметок..." />
+      <div class="lib-view-tabs" id="lib-view-tabs">
+        <button type="button" class="lib-tab-btn active" data-view="list">Список</button>
+        <button type="button" class="lib-tab-btn" data-view="grid">Сетка</button>
+        <button type="button" class="lib-tab-btn" data-view="constellations">По созвездиям</button>
+        <button type="button" class="lib-tab-btn" data-view="importance">По важности</button>
+      </div>
+    </div>
+    <div id="lib-results-container"></div>
+  </div>
+</section>
+
+<!-- ЛАБОРАТОРИЯ -->
+<section id="panel-lab" class="screen-panel">
+  <div class="panel-container">
+    <div class="panel-header">
+      <div class="panel-title">Лаборатория</div>
+      <button class="close-btn" data-close>Закрыть</button>
+    </div>
+    <div class="lab-grid">
+      <div class="lab-tile" onclick="openLabTarget('panel-create')">
+        <div class="lab-tile-icon">📸</div>
+        <div class="lab-tile-title">Воспоминание</div>
+        <div class="lab-tile-subtitle">Создать звезду</div>
+      </div>
+      <div class="lab-tile" onclick="openLabTarget('panel-quiet')">
+        <div class="lab-tile-icon">🤍</div>
+        <div class="lab-tile-title">Откровение</div>
+        <div class="lab-tile-subtitle">Тихий уголок</div>
+      </div>
+      <div class="lab-tile" id="tile-easter-egg" onclick="window.openVoyagerRadarOrRecord && window.openVoyagerRadarOrRecord()">
+        <div class="lab-tile-icon">⭐</div>
+        <div class="lab-tile-title">Пасхалка</div>
+        <div class="lab-tile-subtitle">Сигнал «Вояджера»</div>
+      </div>
+      <div class="lab-tile" onclick="showConstellationChoice()">
+        <div class="lab-tile-icon">🌌</div>
+        <div class="lab-tile-title">Созвездие</div>
+        <div class="lab-tile-subtitle">Связать звёзды</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
