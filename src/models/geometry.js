@@ -372,7 +372,35 @@ export function createUpgradedStarMesh(THREE, star, assets, parentNebColor, bloo
         importanceBloomScaleMult: imp.bloomScaleMult,
         spinSpeed: 0.0005 + h1 * 0.0007
     };
+    syncStarVoiceWaveRing(THREE, starMesh, Boolean(star.voiceBlobId));
     return starMesh;
+}
+
+export function syncStarVoiceWaveRing(THREE, starMesh, hasVoice) {
+    if (!starMesh || !starMesh.userData || starMesh.userData.isDim || starMesh.userData.isCustom) return;
+    const u = starMesh.userData;
+    const existing = u.voiceWaveRing;
+    if (hasVoice && !existing) {
+        const ringGeo = new THREE.RingGeometry(BASE_STAR_RADIUS * 1.45, BASE_STAR_RADIUS * 1.68, 36);
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: 0x00f0ff,
+            transparent: true,
+            opacity: 0.65,
+            side: THREE.DoubleSide,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending
+        });
+        const waveRing = new THREE.Mesh(ringGeo, ringMat);
+        waveRing.raycast = () => {};
+        waveRing.userData = { phase: Math.random() };
+        starMesh.add(waveRing);
+        u.voiceWaveRing = waveRing;
+    } else if (!hasVoice && existing) {
+        starMesh.remove(existing);
+        if (existing.geometry) existing.geometry.dispose();
+        if (existing.material) existing.material.dispose();
+        u.voiceWaveRing = null;
+    }
 }
 
 export function createDimStarMesh(THREE, star, assets, labelKey) {
@@ -411,6 +439,16 @@ export function updateStarMeshAnimation(mesh, delta) {
     if (u.cageMesh) {
         u.cageMesh.rotation.y += 0.0004 * delta;
         u.cageMesh.rotation.x += 0.0002 * delta;
+    }
+    if (u.voiceWaveRing) {
+        const phase = ((u.voiceWaveRing.userData.phase || 0) + delta * 0.00045) % 1;
+        u.voiceWaveRing.userData.phase = phase;
+        const s = 1.0 + phase * 1.65;
+        u.voiceWaveRing.scale.set(s, s, 1);
+        u.voiceWaveRing.rotation.z += delta * 0.0003;
+        if (u.voiceWaveRing.material) {
+            u.voiceWaveRing.material.opacity = Math.sin(phase * Math.PI) * 0.62;
+        }
     }
 }
 

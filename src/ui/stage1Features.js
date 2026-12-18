@@ -29,6 +29,7 @@ import {
 } from '../systems/storage.js';
 import { startCameraFly } from '../systems/scene3d.js';
 import { soundEngine } from '../audio/soundEngine.js';
+import { consumePendingQuickCaptureVoice, resetQuickCaptureVoice } from './sprint3Features.js';
 
 export const PLACEHOLDER_SVG = createNeutralPlaceholderSVG();
 
@@ -506,6 +507,7 @@ export function openQuickCaptureModal() {
     const form = document.getElementById('quick-capture-form');
     form?.reset();
     clearQcPhotoSelection();
+    resetQuickCaptureVoice();
     const dateInp = document.getElementById('qc-date');
     if (dateInp) dateInp.value = new Date().toISOString().slice(0, 10);
     const previewWrap = document.getElementById('qc-photo-preview-wrap');
@@ -519,6 +521,7 @@ export function openQuickCaptureModal() {
 
 export function closeQuickCaptureModal() {
     clearQcPhotoSelection();
+    resetQuickCaptureVoice();
     document.getElementById('quick-capture-modal')?.classList.remove('open');
 }
 
@@ -654,6 +657,7 @@ function mountQuickCaptureModal() {
         if (qcPhotoFile) {
             savedPhotoRef = await saveMediaBlob(qcPhotoFile, 800);
         }
+        const savedVoice = await consumePendingQuickCaptureVoice();
 
         const newStar = {
             id: 'star-' + Date.now(),
@@ -666,6 +670,7 @@ function mountQuickCaptureModal() {
             text,
             author: state.currentAuthor,
             photo: savedPhotoRef,
+            ...(savedVoice ? { voiceBlobId: savedVoice.voiceBlobId, voiceDuration: savedVoice.voiceDuration } : {}),
             importance,
             createdAt: Date.now(),
             isDim: false
@@ -978,10 +983,11 @@ function stopTimeMachinePlayback() {
     if (playBtn) playBtn.textContent = '▶ Мой год за 30 сек';
 }
 
-function startTimeMachinePlayback() {
+function startTimeMachinePlayback(onFinishCallback = null, forceFromStart = false) {
     const slider = document.getElementById('tm-slider');
     const curRatio = slider ? (Number(slider.value) / 1000) : 0;
-    tmPlayStartRatio = curRatio >= 0.98 ? 0 : curRatio;
+    tmPlayStartRatio = (forceFromStart || curRatio >= 0.98) ? 0 : curRatio;
+    if (forceFromStart) applyTimeMachineRatio(0);
     tmPlayStartReal = performance.now();
     tmPlaying = true;
     const playBtn = document.getElementById('tm-play-btn');
@@ -996,7 +1002,11 @@ function startTimeMachinePlayback() {
         applyTimeMachineRatio(nextRatio);
         if (nextRatio >= 1) {
             stopTimeMachinePlayback();
-            toast('⏳ Хронология Вселенной дошла до сегодняшнего дня', 'cyan', 2600);
+            if (typeof onFinishCallback === 'function') {
+                onFinishCallback();
+            } else {
+                toast('⏳ Хронология Вселенной дошла до сегодняшнего дня', 'cyan', 2600);
+            }
             return;
         }
         tmRafId = requestAnimationFrame(step);
@@ -1056,6 +1066,11 @@ function mountTimeMachineBar() {
         if (tmPlaying) stopTimeMachinePlayback();
         else startTimeMachinePlayback();
     });
+    window.startTimeMachineForExport = (onDone) => {
+        recomputeTimeMachineRange();
+        startTimeMachinePlayback(onDone, true);
+    };
+    window.stopTimeMachineFromExternal = () => stopTimeMachinePlayback();
 }
 
 // ============================================================================

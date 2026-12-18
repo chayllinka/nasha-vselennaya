@@ -32,6 +32,7 @@ import {
     computeStarSpectralColor,
     getStarImportanceMetrics,
     createUpgradedStarMesh,
+    syncStarVoiceWaveRing,
     createDimStarMesh,
     updateStarMeshAnimation,
     createUpgradedSun,
@@ -109,7 +110,10 @@ function getNebulaDisplayTag(neb) {
     if (!neb) return '';
     const title = (neb.title || neb.customTitle || '').trim();
     const tag = (neb.tag || neb.customTag || '').trim();
-    if (title && tag && title !== tag) return `${title} · ${tag}`;
+    if (title && tag) {
+        if (title.toLowerCase().includes(tag.toLowerCase())) return title;
+        return `${title} · ${tag}`;
+    }
     return title || tag || '';
 }
 
@@ -1210,7 +1214,13 @@ export function init3D() {
         const cvs = document.createElement('canvas'); cvs.width = 1024; cvs.height = 144; const c = cvs.getContext('2d');
         const hex = '#' + ((typeof colorNum === 'number' ? colorNum : 0x00f0ff) & 0xffffff).toString(16).padStart(6, '0');
         c.clearRect(0, 0, cvs.width, cvs.height); c.textAlign = 'center'; c.textBaseline = 'middle';
-        c.font = '700 56px sans-serif'; c.fillStyle = hex; c.shadowColor = hex; c.shadowBlur = 14; c.fillText(text, 512, 72);
+        let fontSize = 54;
+        c.font = `700 ${fontSize}px sans-serif`;
+        while (fontSize > 26 && c.measureText(text).width > 940) {
+            fontSize -= 4;
+            c.font = `700 ${fontSize}px sans-serif`;
+        }
+        c.fillStyle = hex; c.shadowColor = hex; c.shadowBlur = 14; c.fillText(text, 512, 72);
         const tex = new THREE.CanvasTexture(cvs); tex.needsUpdate = true;
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }));
         sp.renderOrder = 11;
@@ -1403,8 +1413,7 @@ export function init3D() {
                     let nebTagSprite;
                     if (nebDisplayTag) {
                         nebTagSprite = createNebulaTagSprite(nebDisplayTag, nebColor);
-                        const tagWidth = Math.max(180, nebDisplayTag.length * 20);
-                        nebTagSprite.scale.set(tagWidth, 50, 1);
+                        nebTagSprite.scale.set(355, 50, 1);
                         nebTagSprite.position.set(0, 200 * expandFactor, 0);
                         starMesh.add(nebTagSprite);
                     }
@@ -1457,8 +1466,7 @@ export function init3D() {
                     }
                     if (nebDisplayTag) {
                         const newTagSprite = createNebulaTagSprite(nebDisplayTag, nebColor);
-                        const tagWidth = Math.max(180, nebDisplayTag.length * 20);
-                        newTagSprite.scale.set(tagWidth, 50, 1);
+                        newTagSprite.scale.set(355, 50, 1);
                         starMesh.add(newTagSprite);
                         starMesh.userData.nebTagSprite = newTagSprite;
                     }
@@ -1508,6 +1516,7 @@ export function init3D() {
                     starMesh.userData.labelSprite = newSprite;
                     starMesh.userData.labelKey = labelKey;
                 }
+                syncStarVoiceWaveRing(THREE, starMesh, Boolean(s.voiceBlobId));
             }
             starMesh.position.set(s.x, -s.y, s.z || 0);
             starMesh.visible = !s.portalHidden;

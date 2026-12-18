@@ -1,5 +1,5 @@
 // Service Worker для офлайн-работы PWA «Наша Вселенная» (cache-first)
-const CACHE_NAME = 'nasha-vselennaya-v1';
+const CACHE_NAME = 'nasha-vselennaya-v3';
 
 const PRECACHE_URLS = [
     './',
@@ -19,7 +19,9 @@ const PRECACHE_URLS = [
     './src/systems/visualEffects.js',
     './src/ui/interface.js',
     './src/ui/photoMode.js',
-    './src/ui/stage1Features.js'
+    './src/ui/stage1Features.js',
+    './src/ui/sprint2Features.js',
+    './src/ui/sprint3Features.js'
 ];
 
 self.addEventListener('install', (event) => {

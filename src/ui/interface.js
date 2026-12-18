@@ -53,6 +53,7 @@ import {
     renderHawkingEchoes,
     recordHawkingEcho
 } from './stage1Features.js';
+import { renderChapterVoiceSection, stopChapterVoicePlayback } from './sprint3Features.js';
 
 let portalPhotos = [];
 let pendingAvatarFile = null;
@@ -141,6 +142,7 @@ async function openProfileEditorModal() {
 // НАВИГАЦИЯ И ПАНЕЛИ
 // ============================================================================
 export function closeAllPanels() {
+    stopChapterVoicePlayback();
     const canvas = document.getElementById('space-canvas');
     const threeContainer = document.getElementById('three-container');
     document.getElementById('constellation-choice-modal')?.classList.remove('open');
@@ -471,6 +473,7 @@ export function openChapterModal(star) {
         }
     }
     document.getElementById('chapter-modal').classList.add('open');
+    renderChapterVoiceSection(star);
     renderComments(star.id);
 }
 
@@ -1132,9 +1135,10 @@ export function renderLibrary() {
         state.constellations.forEach(cItem => {
             const row = document.createElement('div');
             row.className = 'lib-list-item type-star';
-            row.innerHTML = `<div class="lib-list-thumb" style="font-size:1.5rem">🌌</div><div class="lib-list-body"><div class="lib-item-header"><span class="lib-type-badge star">Созвездие</span></div><div class="archive-name" style="font-size:0.95rem;">${escapeHtml(cItem.title)}</div><div class="archive-text">Звёзд: ${cItem.starIds.length} · Автор: ${escapeHtml(cItem.author)}</div></div><div style="display:flex; gap:8px; align-items:center; margin-left:10px; flex-shrink:0; flex-wrap:wrap;"><button type="button" class="btn-fly-star" data-melody-const="${cItem.id}">🎵 Мелодия</button><button type="button" class="btn-secondary" data-extend-const="${cItem.id}">Добавить звёзды</button><button type="button" class="btn-delete" data-delete-const="${cItem.id}" style="margin:0;">Удалить</button></div>`;
+            row.innerHTML = `<div class="lib-list-thumb" style="font-size:1.5rem">🌌</div><div class="lib-list-body"><div class="lib-item-header"><span class="lib-type-badge star">Созвездие</span></div><div class="archive-name" style="font-size:0.95rem;">${escapeHtml(cItem.title)}</div><div class="archive-text">Звёзд: ${cItem.starIds.length} · Автор: ${escapeHtml(cItem.author)}</div></div><div style="display:flex; gap:8px; align-items:center; margin-left:10px; flex-shrink:0; flex-wrap:wrap;"><button type="button" class="btn-fly-star" data-melody-const="${cItem.id}">🎵 Мелодия</button><button type="button" class="btn-secondary" data-gift-const="${cItem.id}">🎁 Подарить</button><button type="button" class="btn-secondary" data-extend-const="${cItem.id}">Добавить звёзды</button><button type="button" class="btn-delete" data-delete-const="${cItem.id}" style="margin:0;">Удалить</button></div>`;
             row.addEventListener('click', (e) => {
                 const melodyBtn = e.target.closest('[data-melody-const]');
+                const giftBtn = e.target.closest('[data-gift-const]');
                 const extendBtn = e.target.closest('[data-extend-const]');
                 const delBtn = e.target.closest('[data-delete-const]');
                 if (melodyBtn) {
@@ -1147,6 +1151,7 @@ export function renderLibrary() {
                     }
                     window.showCosmicToast?.(`🎵 Звучит мелодия созвездия «${cItem.title || 'Созвездие'}»`, 'cyan', 2800);
                 }
+                else if (giftBtn) { e.stopPropagation(); window.openGiftModal?.(cItem.id); }
                 else if (extendBtn) { e.stopPropagation(); startConstellationContinuation(cItem.id); }
                 else if (delBtn) { e.stopPropagation(); deleteConstellation(cItem.id); }
                 else {

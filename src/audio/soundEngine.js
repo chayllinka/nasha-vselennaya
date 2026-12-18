@@ -67,6 +67,9 @@ class CosmicSoundEngine {
         this._lastPulsarPulse = 0;
         this._lastVoyagerPing = 0;
         this._currentRedshift = 0;
+        this._ducked = false;
+        this._baseAmbientGain = 0.34;
+        this._streamDest = null;
 
         this.muted = this._loadMuted();
         this.volume = this._loadVolume();
@@ -205,7 +208,7 @@ class CosmicSoundEngine {
                 compressor.attack.value = 0.01;
                 compressor.release.value = 0.25;
 
-                this.ambientGain.gain.value = 0.34;
+                this.ambientGain.gain.value = this._ducked ? 0.05 : this._baseAmbientGain;
                 this.sfxGain.gain.value = 0.85;
                 this.masterGain.gain.value = this.muted ? 0.0001 : this.volume;
 
@@ -640,6 +643,38 @@ class CosmicSoundEngine {
             this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
         }
         this._notify();
+    }
+
+    /**
+     * Smoothly lowers C418 ambient while a voice memory is playing or recording,
+     * and restores it gently afterwards.
+     */
+    setDucking(active) {
+        this._ducked = Boolean(active);
+        if (this.ctx && this.ambientGain) {
+            const now = this.ctx.currentTime;
+            const target = this._ducked ? 0.045 : this._baseAmbientGain;
+            this.ambientGain.gain.cancelScheduledValues(now);
+            this.ambientGain.gain.setTargetAtTime(target, now, this._ducked ? 0.18 : 0.35);
+        }
+    }
+
+    /**
+     * Returns a MediaStream of the master bus so WebM video export can mux live C418 ambient.
+     */
+    getAudioStream() {
+        try {
+            if (!this.ctx || !this.masterGain || typeof this.ctx.createMediaStreamDestination !== 'function') {
+                return null;
+            }
+            if (!this._streamDest) {
+                this._streamDest = this.ctx.createMediaStreamDestination();
+                this.masterGain.connect(this._streamDest);
+            }
+            return this._streamDest.stream || null;
+        } catch {
+            return null;
+        }
     }
 
     /**

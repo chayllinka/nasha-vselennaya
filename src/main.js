@@ -26,6 +26,13 @@ import {
     openVoyagerRadarOrRecord,
     toggleTimeMachineBar
 } from './ui/stage1Features.js';
+import {
+    initSprint2Features,
+    openGiftModal,
+    openTripImportModal,
+    checkIncomingGiftHash
+} from './ui/sprint2Features.js';
+import { initSprint3Features } from './ui/sprint3Features.js';
 
 // Экспорт глобальных обработчиков на window для совместимости с inline onclick в HTML
 window.startConstellationCreation = startConstellationCreation;
@@ -46,6 +53,8 @@ window.openLandmarkCard = openLandmarkCard;
 window.openVoyagerModal = openVoyagerModal;
 window.openVoyagerRadarOrRecord = openVoyagerRadarOrRecord;
 window.toggleTimeMachineBar = toggleTimeMachineBar;
+window.openGiftModal = openGiftModal;
+window.openTripImportModal = openTripImportModal;
 window.isVoyagerDiscovered = () => !!state.voyagerDiscovered;
 window.setVoyagerDiscovered = setVoyagerDiscovered;
 window.__universeState = state;
@@ -83,6 +92,8 @@ function bootstrap() {
     // Инициализация UI-слушателей и динамических плиток/фильтров
     initUI();
     initStage1Features();
+    initSprint2Features();
+    initSprint3Features();
 
     // Загрузка данных из IndexedDB и запуск 3D-сцены (или 2D-fallback)
     initStorageData().then(() => {
@@ -91,6 +102,7 @@ function bootstrap() {
         } else {
             init2D();
         }
+        checkIncomingGiftHash();
     });
 }
 

@@ -129,6 +129,22 @@ export async function saveMediaBlob(fileOrDataUrl, maxSize = 800) {
     return id;
 }
 
+export async function saveAudioBlob(blob) {
+    if (!(blob instanceof Blob)) {
+        throw new Error('Некорректный аудио-файл');
+    }
+    const id = 'blob-aud-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    await dbPut('blobs', {
+        id,
+        blob,
+        mime: blob.type || 'audio/webm',
+        createdAt: Date.now()
+    });
+    const objectUrl = URL.createObjectURL(blob);
+    mediaObjectUrlCache.set(id, objectUrl);
+    return id;
+}
+
 export async function resolveMediaUrl(photoRef) {
     if (!photoRef || typeof photoRef !== 'string') return '';
     const trimmed = photoRef.trim();
@@ -199,6 +215,7 @@ function isBlobStillReferenced(blobId, excludeStarIds = new Set()) {
     for (const st of state.stars) {
         if (excludeStarIds.has(st.id)) continue;
         if (st.photo && isBlobRef(st.photo) && extractBlobId(st.photo) === blobId) return true;
+        if (st.voiceBlobId && isBlobRef(st.voiceBlobId) && extractBlobId(st.voiceBlobId) === blobId) return true;
         if (Array.isArray(st.photos) && st.photos.some(p => isBlobRef(p) && extractBlobId(p) === blobId)) return true;
     }
     return false;
@@ -208,6 +225,7 @@ async function cleanupStarMedia(star, excludeStarIds = new Set()) {
     if (!star) return;
     const refs = [];
     if (star.photo && isBlobRef(star.photo)) refs.push(star.photo);
+    if (star.voiceBlobId && isBlobRef(star.voiceBlobId)) refs.push(star.voiceBlobId);
     if (Array.isArray(star.photos)) {
         for (const p of star.photos) {
             if (isBlobRef(p)) refs.push(p);
@@ -819,14 +837,16 @@ export async function importUniverseBackupData(payload) {
         const restoredBlobs = [];
         for (const item of stores.blobs) {
             if (!item || !item.id || typeof item.dataUrl !== 'string') continue;
-            const safeUrl = sanitizeImageSrc(item.dataUrl);
-            if (!safeUrl || !safeUrl.startsWith('data:image/')) continue;
+            const rawUrl = item.dataUrl.trim();
+            const isSafeAudio = /^data:audio\/(webm|mp4|mpeg|ogg|wav|aac|x-m4a|mp3)(;[a-z0-9=._+\s-]+)*;base64,/i.test(rawUrl);
+            const safeUrl = isSafeAudio ? rawUrl : sanitizeImageSrc(rawUrl);
+            if (!safeUrl || (!safeUrl.startsWith('data:image/') && !isSafeAudio)) continue;
             const blob = dataUrlToBlob(safeUrl);
             if (blob) {
                 restoredBlobs.push({
                     id: String(item.id),
                     blob,
-                    mime: item.mime || blob.type || 'image/jpeg',
+                    mime: item.mime || blob.type || (isSafeAudio ? 'audio/webm' : 'image/jpeg'),
                     createdAt: item.createdAt || Date.now()
                 });
             }
