@@ -33,6 +33,7 @@ import {
     checkIncomingGiftHash
 } from './ui/sprint2Features.js';
 import { initSprint3Features } from './ui/sprint3Features.js';
+import { initCloudSync, startCloudSyncAfterInit, openCloudSyncModal } from './systems/cloudSync.js';
 
 // Экспорт глобальных обработчиков на window для совместимости с inline onclick в HTML
 window.startConstellationCreation = startConstellationCreation;
@@ -55,6 +56,7 @@ window.openVoyagerRadarOrRecord = openVoyagerRadarOrRecord;
 window.toggleTimeMachineBar = toggleTimeMachineBar;
 window.openGiftModal = openGiftModal;
 window.openTripImportModal = openTripImportModal;
+window.openCloudSyncModal = openCloudSyncModal;
 window.isVoyagerDiscovered = () => !!state.voyagerDiscovered;
 window.setVoyagerDiscovered = setVoyagerDiscovered;
 window.__universeState = state;
@@ -94,6 +96,7 @@ function bootstrap() {
     initStage1Features();
     initSprint2Features();
     initSprint3Features();
+    initCloudSync();
 
     // Загрузка данных из IndexedDB и запуск 3D-сцены (или 2D-fallback)
     initStorageData().then(() => {
@@ -103,6 +106,7 @@ function bootstrap() {
             init2D();
         }
         checkIncomingGiftHash();
+        startCloudSyncAfterInit();
     });
 }
 

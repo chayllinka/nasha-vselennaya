@@ -477,6 +477,7 @@ export function openChapterModal(star) {
     renderChapterVoiceSection(star);
     renderComments(star.id);
 }
+window.renderCommentsForOpenStar = renderComments;
 
 export async function renderComments(starId) {
     const c = document.getElementById('comments-list');

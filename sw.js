@@ -1,5 +1,5 @@
 // Service Worker для офлайн-работы PWA «Наша Вселенная» (cache-first)
-const CACHE_NAME = 'nasha-vselennaya-v5';
+const CACHE_NAME = 'nasha-vselennaya-v6';
 
 const PRECACHE_URLS = [
     './',
@@ -16,6 +16,7 @@ const PRECACHE_URLS = [
     './src/shaders/cosmicShaders.js',
     './src/systems/scene3d.js',
     './src/systems/storage.js',
+    './src/systems/cloudSync.js',
     './src/systems/visualEffects.js',
     './src/ui/interface.js',
     './src/ui/photoMode.js',

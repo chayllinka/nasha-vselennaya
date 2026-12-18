@@ -2,6 +2,18 @@
 import { DB_NAME, DB_VERSION, NEBULA_TAGS, NEBULA_COLORS } from './config.js';
 
 let dbInstance = null;
+const dbChangeListeners = new Set();
+
+export function registerDbChangeListener(fn) {
+    if (typeof fn === 'function') dbChangeListeners.add(fn);
+    return () => dbChangeListeners.delete(fn);
+}
+
+function emitDbChange(evt) {
+    dbChangeListeners.forEach((fn) => {
+        try { fn(evt); } catch (err) { console.warn('dbChangeListener error:', err); }
+    });
+}
 
 export function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -60,13 +72,16 @@ export async function dbGetAll(storeName) {
     });
 }
 
-export async function dbPut(storeName, item) {
+export async function dbPut(storeName, item, opts = {}) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
         try {
             const tx = db.transaction(storeName, 'readwrite');
             tx.objectStore(storeName).put(item);
-            tx.oncomplete = () => resolve();
+            tx.oncomplete = () => {
+                if (!opts.fromCloud) emitDbChange({ op: 'put', storeName, item, id: item?.id });
+                resolve();
+            };
             tx.onerror = () => {
                 if (tx.error && tx.error.name === 'QuotaExceededError') {
                     alert('База данных заполнена. Удалите старые звёзды или экспортируйте данные.');
@@ -82,12 +97,15 @@ export async function dbPut(storeName, item) {
     });
 }
 
-export async function dbDelete(storeName, id) {
+export async function dbDelete(storeName, id, opts = {}) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
         const tx = db.transaction(storeName, 'readwrite');
         tx.objectStore(storeName).delete(id);
-        tx.oncomplete = () => resolve();
+        tx.oncomplete = () => {
+            if (!opts.fromCloud) emitDbChange({ op: 'delete', storeName, id });
+            resolve();
+        };
         tx.onerror = () => reject(tx.error);
     });
 }

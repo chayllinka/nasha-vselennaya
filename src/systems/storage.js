@@ -164,7 +164,13 @@ export async function resolveMediaUrl(photoRef) {
         }
         const promise = (async () => {
             try {
-                const rec = await dbGet('blobs', blobId);
+                let rec = await dbGet('blobs', blobId);
+                if ((!rec || !(rec.blob instanceof Blob)) && typeof state.hooks.fetchCloudBlobFn === 'function') {
+                    const cloudBlob = await state.hooks.fetchCloudBlobFn(blobId);
+                    if (cloudBlob instanceof Blob) {
+                        rec = { id: blobId, blob: cloudBlob };
+                    }
+                }
                 if (rec && rec.blob instanceof Blob) {
                     const url = URL.createObjectURL(rec.blob);
                     mediaObjectUrlCache.set(blobId, url);

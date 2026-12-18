@@ -49,11 +49,12 @@ function pickBestAudioMime() {
     if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
         return '';
     }
+    // Приоритет audio/mp4 (AAC) — воспроизводится нативно и на iPhone, и на Android/ПК
     const candidates = [
-        'audio/webm;codecs=opus',
-        'audio/webm',
         'audio/mp4;codecs=mp4a.40.2',
         'audio/mp4',
+        'audio/webm;codecs=opus',
+        'audio/webm',
         'audio/ogg;codecs=opus'
     ];
     for (const mime of candidates) {
