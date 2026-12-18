@@ -229,6 +229,56 @@ function injectSprint3Styles() {
             background: #ff2a85;
             display: inline-block;
         }
+        .s3-webview-banner {
+            position: fixed;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9500;
+            max-width: min(94vw, 520px);
+            padding: 10px 14px;
+            border-radius: 14px;
+            background: rgba(18, 12, 36, 0.94);
+            border: 1px solid rgba(255, 196, 61, 0.65);
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+            color: #fff6dc;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            backdrop-filter: blur(12px);
+        }
+        .s3-webview-banner button {
+            flex-shrink: 0;
+            background: rgba(255, 196, 61, 0.18);
+            border: 1px solid rgba(255, 196, 61, 0.5);
+            color: #ffe299;
+            border-radius: 8px;
+            padding: 4px 9px;
+            font-size: 0.76rem;
+            cursor: pointer;
+        }
+        .s3-safety-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin: 12px 0 16px;
+        }
+        .s3-safety-step {
+            padding: 10px 12px;
+            border-radius: 12px;
+            background: rgba(0, 240, 255, 0.06);
+            border: 1px solid rgba(0, 240, 255, 0.2);
+            font-size: 0.84rem;
+            line-height: 1.45;
+            color: #dcebff;
+        }
+        .s3-safety-step strong {
+            color: #8ceeff;
+            display: block;
+            margin-bottom: 3px;
+        }
     `;
     document.head.appendChild(style);
 }
@@ -829,6 +879,143 @@ function mountTimeMachineVideoButton() {
 }
 
 // ============================================================================
+// ЗАЩИТА ПРОГРЕССА: ПОДСКАЗКА ПРО СОХРАНЕНИЕ, PWA И ВСТРОЕННЫЙ БРАУЗЕР
+// ============================================================================
+const KEY_LAST_BACKUP_TS = 'our_universe_last_backup_ts';
+const KEY_BACKUP_HINT_TS = 'our_universe_backup_hint_ts';
+
+function isInAppBrowser() {
+    const ua = navigator.userAgent || '';
+    return /Telegram|TGWebView|Instagram|FBAN|FBAV|VKClient|Line\/|WhatsApp|Snapchat/i.test(ua);
+}
+
+function isStandalonePWA() {
+    return window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator?.standalone === true;
+}
+
+function showInAppBrowserBannerIfNeeded() {
+    if (!isInAppBrowser()) return;
+    if (sessionStorage.getItem('s3_webview_banner_closed') === '1') return;
+    if (document.getElementById('s3-webview-banner')) return;
+
+    const banner = document.createElement('div');
+    banner.id = 's3-webview-banner';
+    banner.className = 's3-webview-banner';
+    banner.innerHTML = `
+        <span>⚠️ Сайт открыт внутри мессенджера — он может сбросить память. Нажмите <strong>⋮</strong> или <strong>🧭</strong> и откройте в <strong>Safari / Chrome</strong>, чтобы Вселенная сохранилась.</span>
+        <button type="button" id="s3-webview-close">Понятно</button>
+    `;
+    document.body.appendChild(banner);
+    document.getElementById('s3-webview-close')?.addEventListener('click', () => {
+        sessionStorage.setItem('s3_webview_banner_closed', '1');
+        banner.remove();
+    });
+}
+
+function openSaveSafetyModal() {
+    let modal = document.getElementById('s3-safety-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 's3-safety-modal';
+        modal.className = 'globe-modal-backdrop';
+        const isIOS = /iPad|iPhone|iPod/i.test(navigator.userAgent || '');
+        const pwaHint = isStandalonePWA()
+            ? 'Отлично! Вы уже открыли Вселенную как приложение — браузер не будет очищать память.'
+            : (isIOS
+                ? 'В Safari нажмите «Поделиться» (↑) → «На экран „Домой“». Тогда iPhone не очистит звёзды, даже если вы не заходили больше недели.'
+                : 'Добавьте сайт на главный экран («Установить приложение» в меню браузера) — Вселенная будет открываться на весь экран и работать офлайн.');
+
+        modal.innerHTML = `
+            <div class="news-card-modal" style="max-width: 480px;">
+                <div class="news-card-top">
+                    <span class="news-card-badge">🛡️ Как не потерять Вселенную</span>
+                    <button type="button" class="close-btn" id="s3-safety-close">Закрыть</button>
+                </div>
+                <div class="s3-safety-list">
+                    <div class="s3-safety-step">
+                        <strong>1. Данные хранятся только у вас</strong>
+                        Все звёзды, фото и голосовые лежат в памяти вашего устройства — без серверов и чужих глаз. Обновления сайта их не стирают.
+                    </div>
+                    <div class="s3-safety-step">
+                        <strong>2. Добавьте на экран «Домой»</strong>
+                        ${pwaHint}
+                    </div>
+                    <div class="s3-safety-step">
+                        <strong>3. Резервная копия в 1 клик</strong>
+                        Скачайте файл копии (.json) и отправьте себе в «Избранное» в Telegram — по нему можно восстановить всю Вселенную на любом телефоне или ПК.
+                    </div>
+                </div>
+                <div id="s3-last-backup-label" style="font-size:0.78rem; color:var(--text-muted); margin-bottom:12px;"></div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="btn-primary" id="s3-safety-export" style="flex:1;">💾 Скачать копию (.json)</button>
+                    <button type="button" class="btn-secondary" id="s3-safety-import" style="flex:1;">📥 Восстановить</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(modal);
+
+        const close = () => modal.classList.remove('open');
+        modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+        document.getElementById('s3-safety-close')?.addEventListener('click', close);
+        document.getElementById('s3-safety-export')?.addEventListener('click', () => {
+            close();
+            document.getElementById('btn-export-backup')?.click();
+        });
+        document.getElementById('s3-safety-import')?.addEventListener('click', () => {
+            close();
+            document.getElementById('btn-import-backup')?.click();
+        });
+    }
+
+    const lastTs = Number(localStorage.getItem(KEY_LAST_BACKUP_TS) || 0);
+    const lbl = document.getElementById('s3-last-backup-label');
+    if (lbl) {
+        lbl.textContent = lastTs > 0
+            ? `Последняя резервная копия: ${new Date(lastTs).toLocaleString('ru-RU')}`
+            : 'Резервная копия ещё не сохранялась.';
+    }
+    modal.classList.add('open');
+    soundEngine?.play?.('open');
+}
+
+function mountSaveSafetyHelpers() {
+    // Пункт в меню профиля
+    const dropdown = document.getElementById('profile-dropdown');
+    if (dropdown && !document.getElementById('btn-save-safety')) {
+        const item = document.createElement('div');
+        item.className = 'profile-item';
+        item.id = 'btn-save-safety';
+        item.textContent = '🛡️ Как сохранить Вселенную';
+        item.addEventListener('click', () => {
+            dropdown.classList.remove('open');
+            openSaveSafetyModal();
+        });
+        const exportBtn = document.getElementById('btn-export-backup');
+        dropdown.insertBefore(item, exportBtn || null);
+    }
+
+    // Запоминаем дату последнего экспорта
+    document.getElementById('btn-export-backup')?.addEventListener('click', () => {
+        try { localStorage.setItem(KEY_LAST_BACKUP_TS, String(Date.now())); } catch (_) {}
+    });
+
+    // Ненавязчивое напоминание о бэкапе (раз в 14 дней, если уже >= 3 звёзд)
+    setTimeout(() => {
+        try {
+            const memoryStars = (state.stars || []).filter(s => !s.isDim && (!s.type || s.type === 'star')).length;
+            if (memoryStars < 3) return;
+            const now = Date.now();
+            const fourteenDays = 14 * 86400000;
+            const lastBackup = Number(localStorage.getItem(KEY_LAST_BACKUP_TS) || 0);
+            const lastHint = Number(localStorage.getItem(KEY_BACKUP_HINT_TS) || 0);
+            if (now - lastBackup < fourteenDays || now - lastHint < fourteenDays) return;
+            localStorage.setItem(KEY_BACKUP_HINT_TS, String(now));
+            toast(`🛡️ У вас уже ${memoryStars} звёзд — сохраните копию в меню профиля («Экспорт бэкапа»)`, 'cyan', 5200);
+        } catch (_) {}
+    }, 6000);
+}
+
+// ============================================================================
 // ИНИЦИАЛИЗАЦИЯ СПРИНТА 3
 // ============================================================================
 let sprint3Initialized = false;
@@ -839,6 +1026,8 @@ export function initSprint3Features() {
     injectSprint3Styles();
     mountQuickCaptureVoiceWidget();
     mountTimeMachineVideoButton();
+    showInAppBrowserBannerIfNeeded();
+    mountSaveSafetyHelpers();
 
     // Гарантируем остановку аудио и микрофона при закрытии главы или уходе со страницы
     document.getElementById('close-chapter')?.addEventListener('click', () => {
