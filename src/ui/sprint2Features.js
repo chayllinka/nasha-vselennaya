@@ -172,7 +172,7 @@ function readTagLongFromIfd(view, tiffStart, ifdOffset, littleEndian, targetTag)
 
 export async function extractPhotoDate(file) {
     try {
-        const slice = file.slice(0, 65536);
+        const slice = file.slice(0, 131072);
         const buf = await slice.arrayBuffer();
         const view = new DataView(buf);
         if (view.byteLength >= 12 && view.getUint16(0, false) === 0xFFD8) {
@@ -739,8 +739,8 @@ async function acceptIncomingGift() {
         text: `🎁 Принято подаренное созвездие «${gift.title}» от ${gift.author}`
     });
 
-    if (state.sync3DStarsFn) state.sync3DStarsFn();
-    if (state.syncConstellations3DFn) state.syncConstellations3DFn(true);
+    if (state.hooks?.sync3DStarsFn) state.hooks.sync3DStarsFn();
+    if (state.hooks?.syncConstellations3DFn) state.hooks.syncConstellations3DFn(true);
     updateZoomLimits();
     renderArchive();
     renderLibrary();
@@ -768,8 +768,8 @@ function clearGiftHash() {
 
 export async function checkIncomingGiftHash() {
     if (!location.hash || !location.hash.startsWith('#gift=')) return;
-    const token = decodeURIComponent(location.hash.slice(6));
     try {
+        const token = decodeURIComponent(location.hash.slice(6));
         const gift = await decodeGiftPayload(token);
         if (!gift) return;
         pendingIncomingGift = gift;
@@ -895,18 +895,28 @@ async function buildTripAutoConstellation() {
     const status = document.getElementById('trip-status');
     const rawName = (document.getElementById('trip-name-input')?.value || '').trim();
     const tripName = (rawName || `Поездка ${tripSelectedFiles[0].date}`).slice(0, 60);
-    const cleanTag = '#' + tripName.replace(/[^\p{L}\p{N}_]+/gu, '').slice(0, 24) || '#Trip';
+    const tagBody = tripName.replace(/[^\p{L}\p{N}_]+/gu, '').slice(0, 24);
+    const cleanTag = tagBody ? ('#' + tagBody) : '#Trip';
 
     if (btn) btn.disabled = true;
     if (status) status.textContent = 'Сжимаем фото в Blob и строим созвездие...';
 
     try {
         const nowTs = Date.now();
-        // Выбираем свободный центр для туманности поездки
-        const angle = Math.random() * Math.PI * 2;
-        const dist = 340 + Math.random() * 220;
-        const nebX = Math.round(Math.cos(angle) * dist);
-        const nebY = Math.round(Math.sin(angle) * dist);
+        // Выбираем свободный центр для туманности поездки без наложения на существующие туманности
+        const existingNebulae = state.stars.filter(s => s.type === 'nebula');
+        let nebX = 420;
+        let nebY = 0;
+        for (let attempt = 0; attempt < 18; attempt++) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 340 + attempt * 22 + Math.random() * 180;
+            const cx = Math.round(Math.cos(angle) * dist);
+            const cy = Math.round(Math.sin(angle) * dist);
+            const overlaps = existingNebulae.some(n => Math.hypot(cx - n.x, cy - n.y) < 360);
+            nebX = cx;
+            nebY = cy;
+            if (!overlaps) break;
+        }
         const nebZ = randomZCoord();
         const nebId = 'nebula-trip-' + nowTs;
 

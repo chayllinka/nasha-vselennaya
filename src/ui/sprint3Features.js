@@ -733,7 +733,16 @@ function startVideoExport() {
             : { videoBitsPerSecond: 4500000 };
 
         videoChunks = [];
-        const recorder = new MediaRecorder(combinedStream, options);
+        let recorder;
+        try {
+            recorder = new MediaRecorder(combinedStream, options);
+        } catch (_) {
+            // Фолбэк на видео без аудио-дорожки, если браузер не поддерживает muxing WebAudio + WebGL
+            const fallbackMime = pickBestVideoMime(false);
+            recorder = fallbackMime
+                ? new MediaRecorder(videoStream, { mimeType: fallbackMime })
+                : new MediaRecorder(videoStream);
+        }
         videoRecorder = recorder;
         isExportingVideo = true;
         videoRecStartMs = Date.now();
@@ -831,9 +840,14 @@ export function initSprint3Features() {
     mountQuickCaptureVoiceWidget();
     mountTimeMachineVideoButton();
 
-    // Гарантируем остановку аудио при закрытии главы
+    // Гарантируем остановку аудио и микрофона при закрытии главы или уходе со страницы
     document.getElementById('close-chapter')?.addEventListener('click', () => {
         stopChapterVoicePlayback();
         stopVoiceRecording();
+    });
+    window.addEventListener('pagehide', () => {
+        stopChapterVoicePlayback();
+        stopVoiceRecording();
+        if (isExportingVideo) stopVideoExport(false);
     });
 }

@@ -53,7 +53,7 @@ import {
     renderHawkingEchoes,
     recordHawkingEcho
 } from './stage1Features.js';
-import { renderChapterVoiceSection, stopChapterVoicePlayback } from './sprint3Features.js';
+import { renderChapterVoiceSection, stopChapterVoicePlayback, stopVoiceRecording } from './sprint3Features.js';
 
 let portalPhotos = [];
 let pendingAvatarFile = null;
@@ -143,6 +143,7 @@ async function openProfileEditorModal() {
 // ============================================================================
 export function closeAllPanels() {
     stopChapterVoicePlayback();
+    stopVoiceRecording();
     const canvas = document.getElementById('space-canvas');
     const threeContainer = document.getElementById('three-container');
     document.getElementById('constellation-choice-modal')?.classList.remove('open');
