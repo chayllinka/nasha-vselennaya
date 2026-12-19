@@ -690,10 +690,18 @@ export async function initStorageData() {
             if (updated) await dbPut('stars', neb);
         }
         if (existingNebulae.length < 5) {
-            const needCount = 5 - existingNebulae.length;
+            const usedTags = new Set(
+                existingNebulae
+                    .map(n => String(n.tag || '').trim().toLowerCase().replace(/^#+/, ''))
+                    .filter(Boolean)
+            );
+            const availableTags = NEBULA_TAGS
+                .filter(t => !usedTags.has(String(t).trim().toLowerCase().replace(/^#+/, '')))
+                .sort(() => Math.random() - 0.5);
+            const needCount = Math.min(5 - existingNebulae.length, availableTags.length);
             for (let i = 0; i < needCount; i++) {
-                const randTag = NEBULA_TAGS[Math.floor(Math.random() * NEBULA_TAGS.length)];
-                const randColor = NEBULA_COLORS[Math.floor(Math.random() * NEBULA_COLORS.length)];
+                const randTag = availableTags[i];
+                const randColor = NEBULA_COLORS[(existingNebulae.length + i) % NEBULA_COLORS.length];
                 const angle = (Math.PI * 2 * (existingNebulae.length + i)) / 5 + (Math.random() - 0.5) * 0.5;
                 const dist = 220 + Math.random() * 260;
                 const newNeb = {

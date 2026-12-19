@@ -259,11 +259,86 @@ async function pushAllLocalToRoom() {
     }
 }
 
+function normalizeNebulaTag(neb) {
+    return String(neb?.tag || neb?.title || '')
+        .trim()
+        .toLowerCase()
+        .replace(/^туманность\s+/i, '')
+        .replace(/^#+/, '')
+        .trim();
+}
+
+function countRealUserStars() {
+    return state.stars.filter(s => !s.isDim && (!s.type || s.type === 'star') && s.id !== 'star-demo-1').length;
+}
+
+// Схлопывает туманности с одинаковым хэштегом в одну общую, перепривязывая их звёзды
+async function deduplicateNebulaeByTag(syncToCloud = true) {
+    const nebulae = state.stars.filter(s => s && s.type === 'nebula');
+    if (nebulae.length <= 1) return 0;
+
+    const groups = new Map();
+    for (const neb of nebulae) {
+        const key = normalizeNebulaTag(neb);
+        if (!key) continue;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(neb);
+    }
+
+    let removedCount = 0;
+    const dbOpts = syncToCloud ? undefined : { fromCloud: true };
+
+    for (const group of groups.values()) {
+        if (group.length <= 1) continue;
+
+        // Считаем число привязанных звёзд для каждой туманности
+        const attachedCounts = new Map();
+        for (const neb of group) {
+            const cnt = state.stars.filter(s => s && s.nebulaId === neb.id && !s.isDim).length;
+            attachedCounts.set(neb.id, cnt);
+        }
+
+        // Выбираем детерминированного «хранителя»: больше звёзд -> раньше создан -> меньше id
+        group.sort((a, b) => {
+            const diffCnt = (attachedCounts.get(b.id) || 0) - (attachedCounts.get(a.id) || 0);
+            if (diffCnt !== 0) return diffCnt;
+            const diffTs = (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0);
+            if (diffTs !== 0) return diffTs;
+            return String(a.id).localeCompare(String(b.id));
+        });
+
+        const keeper = group[0];
+        const duplicates = group.slice(1);
+
+        for (const dup of duplicates) {
+            // Перепривязываем звёзды из дубля к основной туманности
+            for (const s of state.stars) {
+                if (s && s.nebulaId === dup.id) {
+                    s.nebulaId = keeper.id;
+                    await dbPut('stars', stripRuntimeStarFields(s), dbOpts);
+                }
+            }
+            await dbDelete('stars', dup.id, dbOpts);
+            removeStarById(dup.id);
+            removedCount++;
+        }
+    }
+
+    if (removedCount > 0) {
+        updateZoomLimits();
+        state.hooks.sync3DStarsFn?.();
+        state.ui.renderLibrary?.();
+        state.ui.renderArchive?.();
+    }
+    return removedCount;
+}
+
 async function applyRemoteRows(rows, silent = false) {
     if (!Array.isArray(rows) || rows.length === 0) return 0;
 
     let maxUpdated = lastSyncTs;
     let starsChanged = false;
+    let nebulaeTouched = false;
     let constChanged = false;
     let commentsChangedForOpenStar = false;
     let addedStarsCount = 0;
@@ -292,6 +367,7 @@ async function applyRemoteRows(rows, silent = false) {
         } else if (payload && typeof payload === 'object') {
             await dbPut(storeName, payload, { fromCloud: true });
             if (storeName === 'stars') {
+                if (payload.type === 'nebula') nebulaeTouched = true;
                 const existing = state.starIndex.get(itemId);
                 if (existing) {
                     Object.assign(existing, payload);
@@ -325,6 +401,10 @@ async function applyRemoteRows(rows, silent = false) {
 
     lastSyncTs = maxUpdated;
     saveRoomPrefs();
+
+    if (nebulaeTouched) {
+        await deduplicateNebulaeByTag(Boolean(activeRoomCode));
+    }
 
     if (starsChanged) {
         updateZoomLimits();
@@ -445,7 +525,7 @@ async function joinSharedUniverse(rawCode, mode = 'auto') {
         p_since: 0
     });
 
-    const localMemoryStars = state.stars.filter(s => !s.isDim && (!s.type || s.type === 'star')).length;
+    const localMemoryStars = countRealUserStars();
     const shouldReplaceLocal = mode === 'replace' || (mode === 'auto' && localMemoryStars === 0 && remoteRows.length > 0);
 
     if (shouldReplaceLocal) {
@@ -458,6 +538,7 @@ async function joinSharedUniverse(rawCode, mode = 'auto') {
     saveRoomPrefs();
 
     await applyRemoteRows(remoteRows, true);
+    await deduplicateNebulaeByTag(true);
 
     if (mode === 'merge' || (!shouldReplaceLocal && localMemoryStars > 0)) {
         await pushAllLocalToRoom();
@@ -716,7 +797,7 @@ export async function checkIncomingJoinHash() {
             return;
         }
 
-        const localMemoryStars = state.stars.filter(s => !s.isDim && (!s.type || s.type === 'star')).length;
+        const localMemoryStars = countRealUserStars();
         if (localMemoryStars === 0 && !activeRoomCode) {
             // Новый пользователь по ссылке — подключаем сразу в 1 шаг!
             await joinSharedUniverse(code, 'auto');
@@ -786,7 +867,13 @@ export function initCloudSync() {
 export async function startCloudSyncAfterInit() {
     if (activeRoomCode) {
         await syncCloudNow(true);
+        const merged = await deduplicateNebulaeByTag(true);
+        if (merged > 0) {
+            await flushPendingPush();
+        }
         startPolling();
+    } else {
+        await deduplicateNebulaeByTag(false);
     }
     await checkIncomingJoinHash();
 }
